@@ -564,7 +564,7 @@ const SB_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 const SB_REST = SB_URL+'/rest/v1';
 
 // ── VERSION CHECK ──
-const APP_VERSION = '1.0.163'; // עדכן מספר זה בכל שינוי
+const APP_VERSION = '1.0.164'; // עדכן מספר זה בכל שינוי
 const VERSION_URL = 'https://adir2112-blip.github.io/files/version.txt';
 
 async function checkForUpdates(){
@@ -5705,9 +5705,8 @@ function renderAdminManagers(){
   const managers=S._managers||[];
   return `
     <div style="background:var(--blue-light);border:1px solid #bfdbfe;border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:16px;font-size:13px;color:var(--blue-dark)">
-      <strong><i class="ti ti-info-circle"></i> איך להוסיף מנהל חדש:</strong><br>
-      1. כנס ל-Supabase → Authentication → Users → Add user (מייל + סיסמה, Auto Confirm = ON)<br>
-      2. חזור לכאן ולחץ <strong>"הוסף מנהל"</strong> עם אותו מייל
+      <strong><i class="ti ti-info-circle"></i> הוספת מנהל:</strong>
+      לחץ <strong>"הוסף מנהל"</strong> — חשבון הכניסה ב-Supabase נוצר אוטומטית, ובסיום תוצג סיסמה חד-פעמית להעברה למנהל החדש.
     </div>
     <div style="text-align:left;margin-bottom:14px">
       <button class="btn btn-black" onclick="openNewManager()"><i class="ti ti-shield-plus"></i> הוסף מנהל</button>
@@ -5778,7 +5777,7 @@ function mgrFileChecklistHTML(allowedFiles,managerEmail){
 
 function openNewManager(){
   showModal(`<div class="modal-title"><i class="ti ti-shield-plus" style="color:var(--purple)"></i> הוסף מנהל</div>
-    <div class="alert alert-info" style="margin-bottom:16px;font-size:13px"><i class="ti ti-info-circle"></i> ודא שיצרת את המשתמש תחילה ב-Supabase Auth עם אותו מייל</div>
+    <div class="alert alert-info" style="margin-bottom:16px;font-size:13px"><i class="ti ti-info-circle"></i> חשבון הכניסה ב-Supabase יווצר אוטומטית עם מייל זה</div>
     <div class="form-row"><label class="form-label">מייל *</label><input class="form-input" id="mgr-new-email" type="email" placeholder="manager@example.com" dir="ltr"></div>
     <div class="form-row"><label class="form-label">שם *</label><input class="form-input" id="mgr-new-name" placeholder="שם מלא"></div>
     <div class="form-row"><label class="form-label">טלפון וואטסאפ (972XXXXXXXXX)</label><input class="form-input" id="mgr-new-phone" type="text" dir="ltr" placeholder="972501234567"></div>
@@ -5859,11 +5858,35 @@ async function saveNewManager(){
   const tabPerms=collectMgrTabPerms('mgr-new-tabs');
   if(!email||!name){showAlert('יש למלא מייל ושם','error');return;}
   try{
-    await POST('app_managers',{email,name,phone,active:true,is_super_admin:isSuper,is_project_manager:isPM,is_ahmash_senior:isAhmash,allowed_files:allowedFiles,tab_permissions:tabPerms});
-    await loadManagersTab(); closeModal(); showAlert('המנהל נוסף בהצלחה','success');
-  }catch(e){
-    showAlert(e.message.includes('duplicate')||e.message.includes('unique')?'מייל זה כבר קיים':'שגיאה: '+e.message,'error');
-  }
+    // שולחים את ה-session האמיתי של המנהל (לא anon key) — הפונקציה מאמתת בצד השרת שזה אכן מנהל-על,
+    // ומבצעת גם את יצירת המשתמש ב-Supabase Auth וגם את ההכנסה ל-app_managers בפעולה אחת
+    const {data:{session}}=await sbClient.auth.getSession();
+    const r=await fetch(`${SB_URL}/functions/v1/manager-create`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+(session?.access_token||SB_KEY)},
+      body:JSON.stringify({email,name,phone,is_super_admin:isSuper,is_project_manager:isPM,is_ahmash_senior:isAhmash,allowed_files:allowedFiles,tab_permissions:tabPerms})
+    });
+    const data=await r.json();
+    if(!data.ok){ showAlert('שגיאה: '+(data.error||'לא ידוע'),'error'); return; }
+    await loadManagersTab(); closeModal();
+    if(data.alreadyExisted){
+      showAlert('המנהל נוסף — חשבון ה-Auth עם מייל זה היה קיים כבר, הסיסמה הקיימת שלו לא השתנתה','success');
+    } else {
+      showGeneratedPasswordModal(email,data.password);
+    }
+  }catch(e){ showAlert('שגיאת תקשורת: '+e.message,'error'); }
+}
+function showGeneratedPasswordModal(email,password){
+  showModal(`<div class="modal-title"><i class="ti ti-key" style="color:var(--purple)"></i> המנהל נוסף בהצלחה</div>
+    <div class="alert alert-info" style="margin-bottom:14px;font-size:13px"><i class="ti ti-info-circle"></i> הסיסמה מוצגת כאן פעם אחת בלבד — העבר אותה למנהל החדש (למשל בוואטסאפ) ושמור אותה כעת אם צריך</div>
+    <div class="form-row"><label class="form-label">מייל</label><div style="padding:10px 14px;background:var(--surface2);border-radius:var(--radius-sm);font-size:14px" dir="ltr">${esc(email)}</div></div>
+    <div class="form-row"><label class="form-label">סיסמה חד-פעמית</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div id="gen-pw-text" style="flex:1;padding:10px 14px;background:var(--surface2);border-radius:var(--radius-sm);font-size:16px;font-weight:700;letter-spacing:1px" dir="ltr">${esc(password)}</div>
+        <button class="btn btn-sm" onclick="navigator.clipboard.writeText('${escJs(password)}');showAlert('הסיסמה הועתקה','success')"><i class="ti ti-copy"></i> העתק</button>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-purple" onclick="closeModal()">סגור</button></div>`);
 }
 
 async function saveEditManager(email){
