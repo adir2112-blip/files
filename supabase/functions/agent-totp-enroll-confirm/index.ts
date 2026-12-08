@@ -2,7 +2,7 @@
 // שלב סיום ההרשמה ל-Authenticator: מקבל agentId + קוד 6 ספרות מהאפליקציה, מאמת מול ה-secret
 // ה"ממתין" שנוצר ב-agent-login, ואם תקין — מעביר אותו ל-authenticator_secret הפעיל.
 // לא מנפיק session — הנציג חוזר להתחבר מההתחלה (PIN + קוד), כהוכחה אמיתית שהכל עובד.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -121,6 +121,7 @@ Deno.serve(async (req) => {
 
     return jsonRes({ ok: true });
   } catch (err) {
-    return jsonRes({ ok: false, error: String(err) }, 500);
+    console.error('agent-totp-enroll-confirm', err);
+    return jsonRes({ ok: false, error: 'שגיאת שרת' }, 500);
   }
 });

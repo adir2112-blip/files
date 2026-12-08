@@ -2,7 +2,7 @@
 // שלב שני של כניסת נציג רשום ל-Authenticator: מקבל agentId + ticket (שהונפק ב-agent-login
 // לאחר אימות PIN תקין) + קוד 6 ספרות. אם הקוד תקין — מנפיק session אמיתי של Supabase Auth
 // (אותו מנגנון magic-link פנימי שהיה קודם ב-agent-login). 5 ניסיונות שגויים → נעילה ל-15 דק'.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -143,19 +143,19 @@ Deno.serve(async (req) => {
         email_confirm: true,
         user_metadata: { agent_id: agent.id, agent_name: agent.name, kind: 'agent' }
       });
-      if (createErr || !created?.user) return jsonRes({ ok: false, error: 'שגיאה ביצירת זהות: ' + (createErr?.message || '') }, 500);
+      if (createErr || !created?.user) { console.error('createUser', createErr?.message); return jsonRes({ ok: false, error: 'שגיאה ביצירת זהות' }, 500); }
       authUserId = created.user.id;
       await sbAdmin.from('app_users').update({ auth_user_id: authUserId }).eq('id', agent.id);
     }
 
     const { data: linkData, error: linkErr } = await sbAdmin.auth.admin.generateLink({ type: 'magiclink', email: syntheticEmail });
     if (linkErr || !linkData?.properties?.hashed_token) {
-      return jsonRes({ ok: false, error: 'שגיאה בהנפקת session: ' + (linkErr?.message || '') }, 500);
+      console.error('generateLink', linkErr?.message); return jsonRes({ ok: false, error: 'שגיאה בהנפקת session' }, 500);
     }
     const sbAnon = createClient(SUPABASE_URL, ANON_KEY);
     const { data: verifyData, error: verifyErr } = await sbAnon.auth.verifyOtp({ token_hash: linkData.properties.hashed_token, type: 'magiclink' });
     if (verifyErr || !verifyData?.session) {
-      return jsonRes({ ok: false, error: 'שגיאה באימות session: ' + (verifyErr?.message || '') }, 500);
+      console.error('verifyOtp', verifyErr?.message); return jsonRes({ ok: false, error: 'שגיאה באימות session' }, 500);
     }
 
     await sbAdmin.from('authenticator_audit_log').insert({ user_id: agent.id, action: 'login_success', performed_by: agent.name });
@@ -167,6 +167,7 @@ Deno.serve(async (req) => {
       agent: { id: agent.id, name: agent.name, allowed_orgs: agent.allowed_orgs || [] }
     });
   } catch (err) {
-    return jsonRes({ ok: false, error: String(err) }, 500);
+    console.error('agent-totp-verify', err);
+    return jsonRes({ ok: false, error: 'שגיאת שרת' }, 500);
   }
 });

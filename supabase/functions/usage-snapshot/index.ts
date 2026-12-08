@@ -4,7 +4,7 @@
 // Runs daily via pg_cron. Upserts on snapshot_date so re-running the same day
 // (e.g. a manual trigger) just updates today's row instead of duplicating it.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +35,8 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   } catch (err) {
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), {
+    console.error('usage-snapshot', err)
+    return new Response(JSON.stringify({ ok: false, error: 'server error' }), {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   }

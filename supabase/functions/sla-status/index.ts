@@ -3,7 +3,7 @@
 // GET /functions/v1/sla-status?file_id=<uuid>  (defaults to "טופס שיחות מנהל")
 // No auth required — exposes only an aggregate count + a date, not record content.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -81,7 +81,8 @@ Deno.serve(async (req) => {
     }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
   } catch (err) {
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), {
+    console.error('sla-status', err)
+    return new Response(JSON.stringify({ ok: false, error: 'server error' }), {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   }

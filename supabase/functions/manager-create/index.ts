@@ -7,7 +7,7 @@
 // הקורא חייב להיות מנהל-על מחובר אמיתי — מאומת כאן בצד השרת, ע"י בדיקת ה-JWT מול
 // app_managers (is_super_admin=true, בדיוק כמו ה-UI gating של טאב "מנהלים" ושל
 // agent-totp-set-exempt).
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
       if (/already.*registered|already.*exists/i.test(msg)) {
         alreadyExisted = true;
       } else {
-        return jsonRes({ ok: false, error: 'שגיאה ביצירת חשבון: ' + msg }, 500);
+        console.error('createUser', msg); return jsonRes({ ok: false, error: 'שגיאה ביצירת חשבון' }, 500);
       }
     } else {
       password = generated;
@@ -74,10 +74,11 @@ Deno.serve(async (req) => {
       allowed_files: body.allowed_files || [],
       tab_permissions: body.tab_permissions || {}
     });
-    if (insertErr) return jsonRes({ ok: false, error: 'שגיאה בשמירת המנהל: ' + insertErr.message }, 500);
+    if (insertErr) { console.error('insert app_managers', insertErr.message); return jsonRes({ ok: false, error: 'שגיאה בשמירת המנהל' }, 500); }
 
     return jsonRes({ ok: true, password, alreadyExisted });
   } catch (err) {
-    return jsonRes({ ok: false, error: String(err) }, 500);
+    console.error('manager-create', err);
+    return jsonRes({ ok: false, error: 'שגיאת שרת' }, 500);
   }
 });

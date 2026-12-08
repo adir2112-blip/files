@@ -4,7 +4,7 @@
 // מי ביצע את האיפוס. בכניסה הבאה של הנציג — agent-login יחזיר stage='enroll' מחדש.
 // הקורא חייב להיות מנהל מחובר אמיתי — מאומת כאן בצד השרת (לא רק client-side gating),
 // ע"י בדיקת ה-JWT שהתקבל ב-Authorization מול טבלת app_managers.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
 // אימות דו-שלבי בצד השרת (15.11.2026): סיסמה לבד (aal1) לא מספיקה לפעולת מנהל —
 // ה-JWT חייב להיות aal2, כלומר אחרי הזנת קוד ה-Authenticator. ה-JWT כבר אומת ע"י getUser.
@@ -64,6 +64,7 @@ Deno.serve(async (req) => {
 
     return jsonRes({ ok: true });
   } catch (err) {
-    return jsonRes({ ok: false, error: String(err) }, 500);
+    console.error('agent-totp-admin-reset', err);
+    return jsonRes({ ok: false, error: 'שגיאת שרת' }, 500);
   }
 });

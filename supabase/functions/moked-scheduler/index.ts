@@ -1,8 +1,14 @@
 // Supabase Edge Function — moked-scheduler
 // Handles: SLA alerts, daily report to Adir, inactivity alerts, project-manager escalation alerts, weekly backup email
 // Schedule: every 30 minutes (*/30 * * * 0-4) — Sun-Thu only
+//
+// הרשאה (8.12.2026): הפונקציה פרוסה בלי בדיקת JWT (pg_cron קורא לה), ולכן עד עכשיו כל אחד
+// יכל להפעיל אותה (שליחות וואטסאפ / מיילים / גיבוי) ולקבל ביומן התשובה שמות וטלפונים.
+// עכשיו נדרשת כותרת x-cron-secret שזהה ל-MOKED_CRON_SECRET (Supabase secret). pg_cron
+// שולח אותה מתוך ה-Vault (vault secret בשם moked_cron_secret, אותו ערך).
+// להרצה ידנית אפשר גם Authorization: Bearer <service role key>.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,6 +20,29 @@ const WA_API = 'https://whatsapp-bot-production-120a.up.railway.app/api/send'
 const WA_GROUP = '120363429161263528@g.us'
 const WA_BOT_SECRET = Deno.env.get('WA_BOT_SECRET') || ''
 const BACKUP_FUNC_URL = 'https://vlhqkwwgmkriwojffced.supabase.co/functions/v1/backup-moked'
+
+// השוואה בזמן קבוע: משווים SHA-256 של שני הערכים (אורך קבוע), בלי יציאה מוקדמת
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder()
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b)),
+  ])
+  const x = new Uint8Array(ha), y = new Uint8Array(hb)
+  let diff = 0
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i]
+  return diff === 0
+}
+
+async function isAuthorized(req: Request): Promise<boolean> {
+  const cronSecret = Deno.env.get('MOKED_CRON_SECRET') || ''
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+  const given = req.headers.get('x-cron-secret') || ''
+  const bearer = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+  const okSecret = !!cronSecret && !!given && await safeEqual(given, cronSecret)
+  const okService = !!serviceKey && !!bearer && await safeEqual(bearer, serviceKey)
+  return okSecret || okService
+}
 
 async function sendWA(phone: string, message: string): Promise<boolean> {
   try {
@@ -173,6 +202,11 @@ function recordEscalationBreached(record: any, af: any, file: any): boolean {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (!(await isAuthorized(req))) {
+    return new Response(JSON.stringify({ ok: false, error: 'unauthorized' }), {
+      status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    })
+  }
 
   try {
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -545,7 +579,8 @@ Deno.serve(async (req) => {
     })
 
   } catch (err) {
-    return new Response(JSON.stringify({ ok: false, error: String(err) }), {
+    console.error('moked-scheduler', err)
+    return new Response(JSON.stringify({ ok: false, error: 'server error' }), {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
   }
