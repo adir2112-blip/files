@@ -1,7 +1,7 @@
 // Supabase Edge Function — backup-moked
 // Deploy: supabase functions deploy backup-moked
 // Env vars needed: RESEND_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
 // אימות דו-שלבי בצד השרת (15.11.2026): סיסמה לבד (aal1) לא מספיקה לפעולת מנהל —
 // ה-JWT חייב להיות aal2, כלומר אחרי הזנת קוד ה-Authenticator. ה-JWT כבר אומת ע"י getUser.
@@ -213,9 +213,10 @@ Deno.serve(async (req)=>{
       }
     });
   } catch (err) {
+    console.error('backup-moked', err);
     return new Response(JSON.stringify({
       ok: false,
-      error: String(err)
+      error: 'server error'
     }), {
       status: 500,
       headers: {

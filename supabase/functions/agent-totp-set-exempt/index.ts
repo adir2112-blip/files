@@ -5,7 +5,7 @@
 // לדרוש את הקוד הקיים שלו (אם יש) בלי צורך ב-QR חדש.
 // הקורא חייב להיות מנהל-על מחובר אמיתי — מאומת כאן בצד השרת, ע"י בדיקת ה-JWT מול
 // app_managers (is_super_admin=true, בדיוק כמו ה-UI gating של טאב "מנהלים").
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
 // אימות דו-שלבי בצד השרת (15.11.2026): סיסמה לבד (aal1) לא מספיקה לפעולת מנהל —
 // ה-JWT חייב להיות aal2, כלומר אחרי הזנת קוד ה-Authenticator. ה-JWT כבר אומת ע"י getUser.
@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
 
     return jsonRes({ ok: true });
   } catch (err) {
-    return jsonRes({ ok: false, error: String(err) }, 500);
+    console.error('agent-totp-set-exempt', err);
+    return jsonRes({ ok: false, error: 'שגיאת שרת' }, 500);
   }
 });
