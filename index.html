@@ -270,6 +270,9 @@ select.entry-input{cursor:pointer;padding-left:36px}
 
 /* TABLE */
 .table-wrap{overflow-x:auto;border-radius:var(--radius-sm);border:1px solid var(--border)}
+.table-compact table{font-size:11.5px}
+.table-compact th,.table-compact td{padding:4px 8px}
+.table-compact .btn-xs{padding:2px 6px;font-size:10px}
 /* פס גלילה אופקי קבוע בתחתית המסך — נשאר נגיש גם בטבלה רחבה עם הרבה שורות, במקום
    לצטרך לגלול ידנית עד סוף הטבלה או להחזיק גלגלת עכבר (ראו setupStickyHScroll) */
 .sticky-hscroll{position:fixed;left:0;right:0;bottom:0;height:18px;background:var(--surface2);border-top:1px solid var(--border);z-index:300;cursor:pointer;box-shadow:0 -2px 6px rgba(0,0,0,.06)}
@@ -564,7 +567,7 @@ const SB_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 const SB_REST = SB_URL+'/rest/v1';
 
 // ── VERSION CHECK ──
-const APP_VERSION = '1.0.165'; // עדכן מספר זה בכל שינוי
+const APP_VERSION = '1.0.166'; // עדכן מספר זה בכל שינוי
 const VERSION_URL = 'https://adir2112-blip.github.io/files/version.txt';
 
 async function checkForUpdates(){
@@ -1077,7 +1080,7 @@ setInterval(()=>{
 },60000);
 
 // ══ APP STATE ══
-function S_DEFAULT(){return{view:'orgs',orgId:null,fileId:null,adminLoggedIn:false,adminTab:'orgs',searchQ:'',alert:null,filters:{},chatFilter:'',pmFilter:'',filesOrgFilter:'',phoneSearch:'',phoneLookup:null,sortCol:null,sortDir:1,showBulkAll:false,globalSearch:'',globalSearchResults:null,archiveMode:false};}
+function S_DEFAULT(){return{view:'orgs',orgId:null,fileId:null,adminLoggedIn:false,adminTab:'orgs',searchQ:'',alert:null,filters:{},chatFilter:'',pmFilter:'',filesOrgFilter:'',phoneSearch:'',phoneLookup:null,sortCol:null,sortDir:1,showBulkAll:false,showColumnsPicker:false,globalSearch:'',globalSearchResults:null,archiveMode:false};}
 let S=S_DEFAULT();
 let DB={orgs:[],files:[]};
 let _agentName='';
@@ -2186,10 +2189,20 @@ function renderRecordsPage(){
     <input type="checkbox" title="בחר הכל" ${allSelectedInFiltered?'checked':''} style="accent-color:var(--blue);width:15px;height:15px;cursor:pointer" onchange="${allSelectedInFiltered?'deselectAll()':'selectAllFiltered()'}">
   </th>`:'';
   const cf=f.core_fields||{};
-  const coreH=(cf.first_name!==false?sortable('first_name','שם פרטי'):'')+(cf.last_name!==false?sortable('last_name','שם משפחה'):'')+(cf.phone!==false?sortable('phone','טלפון'):'')+(cf.id_num!==false?sortable('id_num','ת"ז'):'');
+  const colHidden=(key)=>isColHidden(S.fileId,key);
+  const coreVisible={
+    first_name: cf.first_name!==false && !colHidden('core_first_name'),
+    last_name: cf.last_name!==false && !colHidden('core_last_name'),
+    phone: cf.phone!==false && !colHidden('core_phone'),
+    id_num: cf.id_num!==false && !colHidden('core_id_num')
+  };
+  const coreH=(coreVisible.first_name?sortable('first_name','שם פרטי'):'')+(coreVisible.last_name?sortable('last_name','שם משפחה'):'')+(coreVisible.phone?sortable('phone','טלפון'):'')+(coreVisible.id_num?sortable('id_num','ת"ז'):'');
   const narrowColStyle=(t)=>t==='attachment'?'max-width:90px;white-space:normal;line-height:1.3':t==='select'?'min-width:220px':'';
-  const extraH=extraFields.map(ef=>sortable('extra_'+ef.id,esc(ef.label),'',narrowColStyle(ef.type))).join('');
-  const adminH=visibleAdminFields.map(af=>{
+  const shownExtraFields=extraFields.filter(ef=>!colHidden('extra_'+ef.id));
+  const extraH=shownExtraFields.map(ef=>sortable('extra_'+ef.id,esc(ef.label),'',narrowColStyle(ef.type))).join('');
+  const showAgentCol=!colHidden('agent');
+  const shownAdminFields=visibleAdminFields.filter(af=>!colHidden('admin_'+af.id));
+  const adminH=shownAdminFields.map(af=>{
     const icon=af.projectManagerOnly?'<i class="ti ti-crown" style="font-size:10px;color:#15803d"></i> ':'<i class="ti ti-shield-check" style="font-size:10px"></i> ';
     const gear=isAdirAdmin()?`<i class="ti ti-settings" style="font-size:11px;margin-right:5px;opacity:.55;cursor:pointer" onclick="event.stopPropagation();openQuickFieldSettings('${S.fileId}','${af.id}')" title="הגדרה מהירה — שדה תלוי / מנהל פרויקט"></i>`:'';
     return sortable('admin_'+af.id,icon+esc(af.label)+gear,af.projectManagerOnly?'admin-col escalation-col':'admin-col',narrowColStyle(af.type));
@@ -2207,7 +2220,7 @@ function renderRecordsPage(){
       <input type="checkbox" id="row-cb-${r.id}" ${isSelected?'checked':''} style="accent-color:var(--blue);width:15px;height:15px;cursor:pointer" onchange="toggleRowSelect('${r.id}')">
     </td>`:'';
     const rowStyle=isSelected?'background:var(--blue-light)':'';
-    const extraC=extraFields.map(ef=>{
+    const extraC=shownExtraFields.map(ef=>{
       const v=(r.extra||{})[ef.id]||'';
       const canEdit=(isAdmin||ef.agentEditable)&&!_bulkMode&&ef.type!=='attachment';
       if(!canEdit){
@@ -2233,7 +2246,7 @@ function renderRecordsPage(){
       if(ef.type==='link') return `<td><input class="admin-input" type="text" value="${esc(v)}" dir="ltr" placeholder="https://..." ${editBorder} onclick="event.stopPropagation()" oninput="debounceExtraField('${r.id}','${ef.id}',this.value,'${S.fileId}')"></td>`;
       return `<td><div style="display:flex;align-items:center;gap:4px"><input class="admin-input" type="${ef.type==='number'?'number':'text'}" value="${esc(v)}" ${editBorder} onclick="event.stopPropagation()" oninput="debounceExtraField('${r.id}','${ef.id}',this.value,'${S.fileId}')">${cellToolsHTML(v)}</div></td>`;
     }).join('');
-    const adminC=visibleAdminFields.map(af=>{
+    const adminC=shownAdminFields.map(af=>{
       const val=(r.admin_data||{})[af.id];
       // שדה תלוי (למשל "תת-שדה" שנחשף רק כשתשובת מנהל = ערך מסוים) — כל עוד התנאי
       // לא מתקיים, מציגים placeholder ריק במקום התא בפועל
@@ -2291,7 +2304,7 @@ function renderRecordsPage(){
       if(af.projectManagerOnly) cellHtml=cellHtml.replace('class="admin-col"','class="admin-col escalation-col"');
       return cellHtml;
     }).join('');
-    const agentC=`<td><span class="badge badge-neutral">${esc(r.agent_name||'—')}</span></td>`;
+    const agentC=showAgentCol?`<td><span class="badge badge-neutral">${esc(r.agent_name||'—')}</span></td>`:'';
     const lastChange=(r.change_log||[]).slice(-1)[0];
     const treatedBy=lastChange?.by||'';
     const treatedC=adminFields.length?`<td class="admin-col" id="treated-at-${r.id}" style="font-size:11px;color:var(--text3);white-space:nowrap">
@@ -2334,7 +2347,7 @@ function renderRecordsPage(){
       ?`<td style="text-align:center"><button class="btn btn-xs" style="background:#dcfce7;border-color:#86efac;color:#15803d" onclick="event.stopPropagation();closeRecord('${r.id}','${S.fileId}',false)" title="${esc(r.closed_by||'')}${r.closed_by_is_pm?' (מנהל פרויקט)':''} · ${r.closed_at?fmtDate(r.closed_at):''}"><i class="ti ti-circle-check-filled"></i> סגור${r.closed_by_is_pm?' <i class="ti ti-crown" style="font-size:10px"></i>':''}</button></td>`
       :`<td style="text-align:center"><button class="btn btn-xs" onclick="event.stopPropagation();closeRecord('${r.id}','${S.fileId}',true)">סגור רשומה</button></td>`)
       :(isAdmin&&f.allow_close_record?'<td></td>':'');
-    const coreC=(cf.first_name!==false?`<td><strong>${esc(r.first_name)}</strong></td>`:'')+(cf.last_name!==false?`<td>${esc(r.last_name)}</td>`:'')+(cf.phone!==false?`<td dir="ltr">${esc(r.phone)}</td>`:'')+(cf.id_num!==false?`<td dir="ltr">${esc(r.id_num)}</td>`:'');
+    const coreC=(coreVisible.first_name?`<td><strong>${esc(r.first_name)}</strong></td>`:'')+(coreVisible.last_name?`<td>${esc(r.last_name)}</td>`:'')+(coreVisible.phone?`<td dir="ltr">${esc(r.phone)}</td>`:'')+(coreVisible.id_num?`<td dir="ltr">${esc(r.id_num)}</td>`:'');
     const openDays=recordOpenBusinessDays(r,f);
     const dateC=`<td style="font-size:12px;white-space:nowrap;color:var(--text3)">${fmtDate(r.created_at)}${openDays!=null?`<div style="color:#c2410c;font-weight:700;font-size:11px;margin-top:2px"><i class="ti ti-clock-exclamation" style="font-size:10px"></i> ${openDays} ימי עסקים</div>`:''}</td>`;
     return `<tr style="${trStyle}" onclick="${_bulkMode?`event.stopPropagation();toggleRowSelect('${r.id}')`:''}">${bulkCb}${dateC}${coreC}${extraC}${agentC}${adminC}${treatedC}${noteC}${closeC}${histC}${delC}</tr>`;
@@ -2446,6 +2459,30 @@ function renderRecordsPage(){
       <i class="ti ti-checks"></i> בחר את ${unselectedCount} הרשומות שטרם נבחרו
     </button>`:'';
 
+  const columnsPickerHTML=S.showColumnsPicker?(()=>{
+    const coreOpts=[['first_name','שם פרטי'],['last_name','שם משפחה'],['phone','טלפון'],['id_num','ת"ז']]
+      .filter(([k])=>cf[k]!==false)
+      .map(([k,label])=>({key:'core_'+k,label}));
+    const extraOpts=extraFields.map(ef=>({key:'extra_'+ef.id,label:ef.label}));
+    const agentOpts=[{key:'agent',label:'נציג'}];
+    const adminOpts=isAdmin?visibleAdminFields.map(af=>({key:'admin_'+af.id,label:af.label})):[];
+    const chip=({key,label})=>{
+      const shown=!colHidden(key);
+      return `<label style="display:flex;align-items:center;gap:6px;padding:5px 10px;border:1.5px solid ${shown?'var(--blue)':'var(--border)'};border-radius:8px;cursor:pointer;font-size:12px;background:${shown?'var(--blue-light)':'var(--surface2)'};color:${shown?'inherit':'var(--text3)'}">
+        <input type="checkbox" ${shown?'checked':''} style="accent-color:var(--blue);cursor:pointer" onchange="toggleHiddenCol('${f.id}','${key}')"> ${esc(label)}
+      </label>`;
+    };
+    return `<div style="background:var(--surface2);border:1.5px dashed var(--border2);border-radius:var(--radius-sm);padding:14px;margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:700;color:var(--text2)"><i class="ti ti-columns-3"></i> בחר עמודות להצגה (נשמר רק במכשיר הזה)</div>
+        <button class="btn btn-xs" onclick="resetHiddenCols('${f.id}')"><i class="ti ti-refresh"></i> הצג הכל</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${[...coreOpts,...extraOpts,...agentOpts,...adminOpts].map(chip).join('')}
+      </div>
+    </div>`;
+  })():'';
+
   const breachedCount=isAdmin?records.filter(r=>recordMatchesAlert(r,f)).length:0;
   const pendingCount=isAdmin?records.filter(r=>recordFieldPending(r,f)).length:0;
   const breachBanner=pendingCount>0?`<div style="background:linear-gradient(135deg,#fff7ed,#ffedd5);border:1.5px solid #fdba74;border-right:4px solid #ea580c;border-radius:var(--radius-sm);padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:22px;flex-wrap:wrap">
@@ -2476,6 +2513,8 @@ function renderRecordsPage(){
       <div class="card-title" style="margin-bottom:0;border:none;padding:0"><i class="ti ${f.icon||'ti-file'}"></i>${esc(f.name)} — ${S.archiveMode?'ארכיון':'רשומות פעילות'}</div>
       <div class="flex-gap">
         ${isAdmin?`<button class="btn btn-sm btn-primary" onclick="openEditFile('${f.id}')"><i class="ti ti-settings"></i> הגדרות</button>`:''}
+        <button class="btn btn-sm ${S.showColumnsPicker?'btn-primary':''}" onclick="toggleColumnsPicker()" title="בחר אילו עמודות יוצגו בטבלה"><i class="ti ti-columns-3"></i> עמודות</button>
+        <button class="btn btn-sm ${isCompactTable()?'btn-primary':''}" onclick="toggleCompactTable()" title="פחות ריווח בין עמודות — מתאים יותר על המסך בלי לגלול"><i class="ti ti-arrows-diagonal-minimize-2"></i> תצוגה מצומצמת</button>
         ${currentUser?.is_super_admin?`<button class="btn btn-sm" style="background:var(--amber-light);border-color:#fcd34d;color:#92400e" onclick="openFilePermissions('${f.id}')" title="הרשאות גישה למנהלים"><i class="ti ti-user-check"></i> הרשאות</button>`:''}
         ${isAdmin?`<button class="btn btn-sm ${_bulkMode?'btn-primary':''}" onclick="toggleBulkMode()" title="עריכה מרובה">
           <i class="ti ti-${_bulkMode?'x':'checkbox'}"></i> ${_bulkMode?'בטל בחירה':'בחירה מרובה'}
@@ -2502,6 +2541,7 @@ function renderRecordsPage(){
         </div>`).join('')}
       </div>
     </div>`:''}
+    ${columnsPickerHTML}
     ${filterBar}
     ${S.showBulkAll?bulkAllBar:''}
     ${bulkBar}
@@ -2509,7 +2549,7 @@ function renderRecordsPage(){
     <input type="hidden" id="filtered-ids" value='${JSON.stringify(filteredIds)}'>
     ${!filtered.length
       ?`<div class="empty"><i class="ti ti-database-off"></i><p>${q?'לא נמצאו תוצאות':'אין רשומות עדיין'}</p></div>`
-      :`<div class="table-wrap"><table><thead><tr>${bulkCheckH}${sortable('date','תאריך')}${coreH}${extraH}${sortable('agent','נציג')}${adminH}${treatedH}${approveH}${noteH}${closeH}${histH}${delH}</tr></thead><tbody>${rows}</tbody></table></div>`
+      :`<div class="table-wrap${isCompactTable()?' table-compact':''}"><table><thead><tr>${bulkCheckH}${sortable('date','תאריך')}${coreH}${extraH}${showAgentCol?sortable('agent','נציג'):''}${adminH}${treatedH}${approveH}${noteH}${closeH}${histH}${delH}</tr></thead><tbody>${rows}</tbody></table></div>`
     }
     <div style="margin-top:10px;font-size:12px;color:var(--text3)">${filtered.length} רשומות${_selectedRows.size>0?' · <strong style="color:var(--blue)">'+_selectedRows.size+' נבחרו</strong>':''}</div>
   </div>`;
@@ -3687,10 +3727,10 @@ async function openGlobalResultDetail(recordId,fileId){
   `,true);
 }
 function goFiles(orgId){if(orgId)S.orgId=orgId;S.view='files';S.fileId=null;_bulkMode=false;_selectedRows.clear();render();}
-function goForm(fileId){S.fileId=fileId;S.view='form';S.searchQ='';S.filters={};S.chatFilter='';S.breachFilter='';S.phoneSearch='';S.phoneLookup=null;_bulkMode=false;_selectedRows.clear();S.showBulkAll=false;render();}
+function goForm(fileId){S.fileId=fileId;S.view='form';S.searchQ='';S.filters={};S.chatFilter='';S.breachFilter='';S.phoneSearch='';S.phoneLookup=null;_bulkMode=false;_selectedRows.clear();S.showBulkAll=false;S.showColumnsPicker=false;render();}
 async function goRecords(fileId, archiveMode=false){
   S.fileId=fileId;S.view='records';S.searchQ='';S.filters={};S.chatFilter='';S.breachFilter='';
-  _bulkMode=false;_selectedRows.clear();S.showBulkAll=false;
+  _bulkMode=false;_selectedRows.clear();S.showBulkAll=false;S.showColumnsPicker=false;
   S.archiveMode=archiveMode;
   render();
   await getRecords(fileId, archiveMode);
@@ -3712,7 +3752,7 @@ async function adminViewFileRecords(fileId, archiveMode=false){
   if(fCheck&&!canManagerAccessFile(fCheck)&&!currentUser?.is_super_admin){showAlert('אין לך גישה לקובץ זה','error');return;}
   S.fileId=fileId;const f=DB.files.find(x=>x.id===fileId);if(f)S.orgId=f.org_id;
   S.view='records';S.searchQ='';S.filters={};S.chatFilter='';S.breachFilter='';_bulkMode=false;_selectedRows.clear();
-  S.showBulkAll=false;S.archiveMode=archiveMode;
+  S.showBulkAll=false;S.showColumnsPicker=false;S.archiveMode=archiveMode;
   render();
   await getRecords(fileId, archiveMode);
   if(!archiveMode) await autoArchiveExpired(fileId);
@@ -5922,6 +5962,30 @@ function toggleSort(col){if(S.sortCol===col){S.sortDir*=-1;}else{S.sortCol=col;S
 function setChatFilter(val){ S.chatFilter=val||''; render(); }
 function setPmFilter(val){ S.pmFilter=val||''; render(); }
 function setBreachFilter(val){ S.breachFilter=val||''; render(); }
+
+// ── עמודות מוסתרות בטבלת רשומות — העדפת תצוגה אישית לכל משתמש/דפדפן, פר-טופס.
+// נשמר ב-localStorage בלבד (לא בשרת) כדי שכל עובד יוכל להתאים את הטבלה לגודל המסך שלו
+// בלי להשפיע על אחרים. מפתח העמודה: core_<field> / extra_<id> / admin_<id> / agent
+function getHiddenCols(fileId){
+  try{ return JSON.parse(localStorage.getItem('moked_hidden_cols_'+fileId)||'[]'); }catch(e){ return []; }
+}
+function isColHidden(fileId,key){ return getHiddenCols(fileId).includes(key); }
+function toggleHiddenCol(fileId,key){
+  const hidden=getHiddenCols(fileId);
+  const next=hidden.includes(key)?hidden.filter(k=>k!==key):[...hidden,key];
+  try{ localStorage.setItem('moked_hidden_cols_'+fileId,JSON.stringify(next)); }catch(e){}
+  render();
+}
+function resetHiddenCols(fileId){
+  try{ localStorage.removeItem('moked_hidden_cols_'+fileId); }catch(e){}
+  render();
+}
+function toggleColumnsPicker(){ S.showColumnsPicker=!S.showColumnsPicker; render(); }
+function isCompactTable(){ try{ return localStorage.getItem('moked_compact_table')==='1'; }catch(e){ return false; } }
+function toggleCompactTable(){
+  try{ localStorage.setItem('moked_compact_table',isCompactTable()?'0':'1'); }catch(e){}
+  render();
+}
 function setFilter(afId,val){
   if(val===''){ delete S.filters[afId]; }
   else { S.filters[afId]=val; }
