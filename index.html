@@ -567,7 +567,7 @@ const SB_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 const SB_REST = SB_URL+'/rest/v1';
 
 // ── VERSION CHECK ──
-const APP_VERSION = '1.0.166'; // עדכן מספר זה בכל שינוי
+const APP_VERSION = '1.0.167'; // עדכן מספר זה בכל שינוי
 const VERSION_URL = 'https://adir2112-blip.github.io/files/version.txt';
 
 async function checkForUpdates(){
@@ -5878,7 +5878,10 @@ function openEditManager(email,name,phone,active,isSuper,allowedFiles=[],tabPerm
       <label class="form-label">הרשאת קבצים <span style="color:var(--text3);font-weight:400">(ריק = גישה לכל הקבצים; לא רלוונטי לסופר מנהל)</span></label>
       <div id="mgr-edit-files" style="margin-top:6px;max-height:260px;overflow-y:auto;padding-left:2px">${mgrFileChecklistHTML(allowedFiles,email)}</div>
     </div>
-    <div class="modal-footer"><button class="btn" onclick="closeModal()">ביטול</button><button class="btn btn-purple" onclick="saveEditManager('${escJs(email)}')"><i class="ti ti-check"></i> שמור</button></div>`);
+    <div class="modal-footer" style="justify-content:space-between">
+      <button class="btn" style="border-color:#fca5a5;color:#b91c1c" onclick="resetManagerPassword('${escJs(email)}')"><i class="ti ti-key"></i> איפוס סיסמה</button>
+      <div style="display:flex;gap:8px"><button class="btn" onclick="closeModal()">ביטול</button><button class="btn btn-purple" onclick="saveEditManager('${escJs(email)}')"><i class="ti ti-check"></i> שמור</button></div>
+    </div>`);
 }
 
 function collectMgrTabPerms(containerId){
@@ -5916,9 +5919,9 @@ async function saveNewManager(){
     }
   }catch(e){ showAlert('שגיאת תקשורת: '+e.message,'error'); }
 }
-function showGeneratedPasswordModal(email,password){
-  showModal(`<div class="modal-title"><i class="ti ti-key" style="color:var(--purple)"></i> המנהל נוסף בהצלחה</div>
-    <div class="alert alert-info" style="margin-bottom:14px;font-size:13px"><i class="ti ti-info-circle"></i> הסיסמה מוצגת כאן פעם אחת בלבד — העבר אותה למנהל החדש (למשל בוואטסאפ) ושמור אותה כעת אם צריך</div>
+function showGeneratedPasswordModal(email,password,title='המנהל נוסף בהצלחה',intro='הסיסמה מוצגת כאן פעם אחת בלבד — העבר אותה למנהל החדש (למשל בוואטסאפ) ושמור אותה כעת אם צריך'){
+  showModal(`<div class="modal-title"><i class="ti ti-key" style="color:var(--purple)"></i> ${esc(title)}</div>
+    <div class="alert alert-info" style="margin-bottom:14px;font-size:13px"><i class="ti ti-info-circle"></i> ${esc(intro)}</div>
     <div class="form-row"><label class="form-label">מייל</label><div style="padding:10px 14px;background:var(--surface2);border-radius:var(--radius-sm);font-size:14px" dir="ltr">${esc(email)}</div></div>
     <div class="form-row"><label class="form-label">סיסמה חד-פעמית</label>
       <div style="display:flex;gap:8px;align-items:center">
@@ -5927,6 +5930,21 @@ function showGeneratedPasswordModal(email,password){
       </div>
     </div>
     <div class="modal-footer"><button class="btn btn-purple" onclick="closeModal()">סגור</button></div>`);
+}
+async function resetManagerPassword(email){
+  if(!confirm(`לאפס את הסיסמה של ${email}? הסיסמה הקיימת תפסיק לעבוד מיד, ותוצג כאן סיסמה חדשה חד-פעמית להעברה למנהל.`)) return;
+  try{
+    const {data:{session}}=await sbClient.auth.getSession();
+    const r=await fetch(`${SB_URL}/functions/v1/manager-reset-password`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+(session?.access_token||SB_KEY)},
+      body:JSON.stringify({email})
+    });
+    const data=await r.json();
+    if(!data.ok){ showAlert('שגיאה: '+(data.error||'לא ידוע'),'error'); return; }
+    closeModal();
+    showGeneratedPasswordModal(email,data.password,'הסיסמה אופסה בהצלחה','הסיסמה הקודמת כבר לא תקפה. הסיסמה החדשה מוצגת כאן פעם אחת בלבד — העבר אותה למנהל (למשל בוואטסאפ)');
+  }catch(e){ showAlert('שגיאת תקשורת: '+e.message,'error'); }
 }
 
 async function saveEditManager(email){
