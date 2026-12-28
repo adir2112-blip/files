@@ -567,7 +567,7 @@ const SB_KEY  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsIn
 const SB_REST = SB_URL+'/rest/v1';
 
 // ── VERSION CHECK ──
-const APP_VERSION = '1.0.167'; // עדכן מספר זה בכל שינוי
+const APP_VERSION = '1.0.168'; // עדכן מספר זה בכל שינוי
 const VERSION_URL = 'https://adir2112-blip.github.io/files/version.txt';
 
 async function checkForUpdates(){
@@ -1705,6 +1705,7 @@ function renderForm(){
           <button class="entry-hero-btn" onclick="goRecords('${f.id}')"><i class="ti ti-list"></i> רשומות</button>
           ${S.adminLoggedIn&&canManagerAccessFile(f)?`<button class="entry-hero-btn highlight" onclick="openEditFile('${f.id}')"><i class="ti ti-settings"></i> הגדרות</button>`:''}
           ${S.adminLoggedIn&&canManagerAccessFile(f)?`<button class="entry-hero-btn green" onclick="exportFile('${f.id}')"><i class="ti ti-download"></i> Excel</button>`:''}
+          ${currentUser?.is_super_admin?`<button class="entry-hero-btn" onclick="openFilePermissions('${f.id}')" title="הרשאות גישה למנהלים"><i class="ti ti-user-check"></i> הרשאות</button>`:''}
         </div>
       </div>
     </div>
