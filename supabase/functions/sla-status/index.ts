@@ -1,6 +1,7 @@
 // Supabase Edge Function — sla-status
 // Public read-only endpoint: SLA breach count + oldest breach date for a file.
 // GET /functions/v1/sla-status?file_id=<uuid>  (defaults to "טופס שיחות מנהל")
+// Optional &days=N overrides the file's alert_rule.days (business days) for this read only (TV screen).
 // No auth required — exposes only an aggregate count + a date, not record content.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0'
@@ -50,6 +51,9 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url)
     const fileId = url.searchParams.get('file_id') || DEFAULT_FILE_ID
+    const dRaw = url.searchParams.get('days')
+    const dNum = dRaw === null ? NaN : Number(dRaw)
+    const daysOverride = Number.isFinite(dNum) && dNum >= 0 && dNum <= 60 ? dNum : null
 
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
     const SUPABASE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -66,7 +70,7 @@ Deno.serve(async (req) => {
       .select('id,created_at,extra,admin_data')
       .eq('file_id', fileId).eq('archived', false)
 
-    const breached = (recs || []).filter((r: any) => recordMatchesAlert(r, file))
+    const breached = (recs || []).filter((r: any) => recordMatchesAlert(r, file, daysOverride))
     let oldestBreachDate: string | null = null
     for (const r of breached) {
       if (!oldestBreachDate || r.created_at < oldestBreachDate) oldestBreachDate = r.created_at
