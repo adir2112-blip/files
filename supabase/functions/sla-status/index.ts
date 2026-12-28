@@ -27,8 +27,9 @@ function businessDaysBetween(from: Date, to: Date): number {
   return count
 }
 
-function recordMatchesAlert(record: any, file: any): boolean {
-  const rule = file.alert_rule || {}
+function recordMatchesAlert(record: any, file: any, daysOverride: number | null = null): boolean {
+  const rule = { ...(file.alert_rule || {}) }
+  if (daysOverride !== null) rule.days = daysOverride
   if (!rule.enabled || !rule.fieldId) return false
   if (rule.days) {
     const age = businessDaysBetween(new Date(record.created_at), new Date())
@@ -52,7 +53,7 @@ Deno.serve(async (req) => {
     const url = new URL(req.url)
     const fileId = url.searchParams.get('file_id') || DEFAULT_FILE_ID
     const dRaw = url.searchParams.get('days')
-    const dNum = dRaw === null ? NaN : Number(dRaw)
+    const dNum = dRaw === null || dRaw.trim() === '' ? NaN : Number(dRaw)
     const daysOverride = Number.isFinite(dNum) && dNum >= 0 && dNum <= 60 ? dNum : null
 
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -66,7 +67,7 @@ Deno.serve(async (req) => {
       })
     }
 
-    const { data: recs } = await sb.from('records')
+    const { data: recs, error: recErr } = await sb.from('records')
       .select('id,created_at,extra,admin_data')
       .eq('file_id', fileId).eq('archived', false)
 
@@ -81,6 +82,7 @@ Deno.serve(async (req) => {
       file_id: fileId,
       file_name: file.name,
       open_breached_count: breached.length,
+      checked: (recs || []).length,
       oldest_breach_date: oldestBreachDate,
     }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
