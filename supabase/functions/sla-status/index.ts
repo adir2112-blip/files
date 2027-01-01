@@ -37,7 +37,8 @@ function recordMatchesAlert(record: any, file: any, daysOverride: number | null 
   }
   const adminFields = file.admin_fields || []
   const isAdmin = adminFields.find((f: any) => f.id === rule.fieldId)
-  const val = isAdmin
+  // the query below fetches only the rule's field as `val` (egress, 1.1.2027); full objects still work
+  const val = record.val !== undefined ? (record.val ?? '').toString() : isAdmin
     ? ((record.admin_data || {})[rule.fieldId] || '').toString()
     : ((record.extra || {})[rule.fieldId] || '').toString()
   if (rule.condition === 'empty') return !val || val.trim() === ''
@@ -60,15 +61,21 @@ Deno.serve(async (req) => {
     const SUPABASE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY)
 
-    const { data: file } = await sb.from('files').select('*').eq('id', fileId).single()
+    const { data: file } = await sb.from('files').select('id,name,alert_rule,admin_fields').eq('id', fileId).single()
     if (!file) {
       return new Response(JSON.stringify({ ok: false, error: 'file not found' }), {
         status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
     }
 
+    // only the one field the SLA rule looks at, not the whole record (this endpoint is polled by the TV screen)
+    const fieldId = String(file.alert_rule?.fieldId || '')
+    const isAdminField = (file.admin_fields || []).some((f: any) => f.id === fieldId)
+    const cols = /^[A-Za-z0-9_-]+$/.test(fieldId)
+      ? `id,created_at,val:${isAdminField ? 'admin_data' : 'extra'}->>${fieldId}`
+      : 'id,created_at,extra,admin_data'
     const { data: recs, error: recErr } = await sb.from('records')
-      .select('id,created_at,extra,admin_data')
+      .select(cols)
       .eq('file_id', fileId).eq('archived', false)
 
     const breached = (recs || []).filter((r: any) => recordMatchesAlert(r, file, daysOverride))
