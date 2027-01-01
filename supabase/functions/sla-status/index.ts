@@ -61,6 +61,21 @@ Deno.serve(async (req) => {
     const SUPABASE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY)
 
+    // Server-side cache (owner 1.1.2027, egress on the free plan): screens that were never refreshed
+    // still poll every minute, so the answer is recomputed at most once an hour, and only
+    // Sun-Thu 08:00-18:00 Israel time; otherwise the last answer is returned as is.
+    const cacheKey = `sla_status_cache_${fileId}_${daysOverride ?? 'rule'}`
+    const ilParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', weekday: 'short', hour12: false })
+      .formatToParts(new Date()).map(x => [x.type, x.value]))
+    const ilHour = +ilParts.hour % 24
+    const workTime = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(ilParts.weekday) && ilHour >= 8 && ilHour < 18
+    const { data: cacheRow } = await sb.from('app_settings').select('value').eq('key', cacheKey).maybeSingle()
+    let cached: any = null
+    try { cached = cacheRow ? JSON.parse(cacheRow.value) : null } catch { cached = null }
+    if (cached?.body && (!workTime || Date.now() - (cached.at || 0) < 3600000)) {
+      return new Response(JSON.stringify(cached.body), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
+
     const { data: file } = await sb.from('files').select('id,name,alert_rule,admin_fields').eq('id', fileId).single()
     if (!file) {
       return new Response(JSON.stringify({ ok: false, error: 'file not found' }), {
@@ -84,14 +99,17 @@ Deno.serve(async (req) => {
       if (!oldestBreachDate || r.created_at < oldestBreachDate) oldestBreachDate = r.created_at
     }
 
-    return new Response(JSON.stringify({
+    const body = {
       ok: true,
       file_id: fileId,
       file_name: file.name,
       open_breached_count: breached.length,
       checked: (recs || []).length,
       oldest_breach_date: oldestBreachDate,
-    }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+      as_of: new Date().toISOString(),
+    }
+    if (!recErr) await sb.from('app_settings').upsert({ key: cacheKey, value: JSON.stringify({ at: Date.now(), body }) })
+    return new Response(JSON.stringify(body), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 
   } catch (err) {
     console.error('sla-status', err)
